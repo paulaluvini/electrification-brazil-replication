@@ -1,0 +1,168 @@
+---
+title: "Match AMC60ID con la lista de AMC de IPEA (1960–2000)"
+output: html_document
+---
+
+The authors specify in page 205: "To create a panel dataset that compares the same geographicc areas over time, we aggregate the smaller split counties using a crosswalk provided by IBGE and IPEA. We will refer to these 2,184 "standardized" counties as "counties" for brevity."
+
+The first drawback is that the author's ID goes from 1 to 2407, but that doesn't match with the AMC codes I find in IPEA's website. Hence, the first thing I did was matching the paper's ID's with data I found on another IPEA file on geographical area. So by comparing and finding the same areas in the IPEA data and in the paper's dta I can actually match it and find the AMCs ids. With that, we can reconstruct the migration data from previous sources, as that is also available by municipality
+
+IPEA's municipality–AMC crosswalk comes from the replication package of Ankel-Peters, Bensch and Vance (`ankel_peters/`), who also match on areas.
+
+
+```{r}
+library(dplyr)
+library(haven)
+library(readxl)
+library(censobr) #Not used yet
+```
+
+## 1. Read Data
+
+From the IPEA data website: https://www.ipeadata.gov.br/Default.aspx I go to: Regional --> Nível Geográfico --> AMC 60 00 --> Fontes --> IBGE --> Área geográfica - censo.
+
+Something relevant here is that area changes by decade! We will check that in the paper's data too. There are 2407 counties as was stated in this paper here: https://www.ufmg.br/rededemuseus/crch/simposio/REIS_EUSTAQUIO_JOSE_R_ET_AL.pdf
+
+For some reason, the authors drop 223 counties, as they only show and have 2184 from the available 2407.
+
+```{r}
+ipea <- read_excel("data/ipea_data/ipea_amc_1960_2000_areas.xls") 
+nrow(ipea) # quantity of counties
+head(ipea)
+```
+
+The paper's area changes by decade too. Rename each one so I create a panel, as in the paper is a longitudinal column called areakm2_. The counties I have are 2184, as the paper states.
+
+```{r}
+panel <- read_dta("data/Brazil_Electricity_data.dta")
+
+paper <- panel %>% filter(decade == 6) %>% select(AMC60ID, area_1960 = areakm2_) %>%
+  left_join(panel %>% filter(decade == 7) %>% select(AMC60ID, area_1970 = areakm2_), by = "AMC60ID") %>%
+  left_join(panel %>% filter(decade == 8) %>% select(AMC60ID, area_1980 = areakm2_), by = "AMC60ID") %>%
+  left_join(panel %>% filter(decade == 9) %>% select(AMC60ID, area_1991 = areakm2_), by = "AMC60ID") %>%
+  left_join(panel %>% filter(decade == 10) %>% select(AMC60ID, area_2000 = areakm2_), by = "AMC60ID") 
+nrow(paper)
+head(paper)
+```
+
+
+## 2. First try: merge on the 1960 area
+
+If the 1960 area were unique, I should get 2,184 matches, one per county, but I have 4943, so I guess some areas are repeated. Manually checked the excel and it's true, two counties in 1960 have 40 km2 area (add comparison here below).
+
+```{r}
+match_1960 <- paper %>%
+  left_join(ipea %>% select(Codigo, `1960`), by =c("area_1960" = "1960"))
+nrow(match_1960)
+```
+
+Again, the areas later diverge! So I could match by several of them and find unique matches.
+
+```{r}
+ipea %>% filter(`1960` == 40)
+```
+
+
+## 3. Matching by multiple areas
+
+How many AMCs have an area that no other AMC has? A good key should give 2,407 but here there are some repetitions (though it improves by decade)
+
+```{r}
+ipea %>% count(`1960`) %>% filter(n == 1) %>% nrow()
+ipea %>% count(`1970`) %>% filter(n == 1) %>% nrow()
+ipea %>% count(`1980`) %>% filter(n == 1) %>% nrow()
+ipea %>% count(`1991`) %>% filter(n == 1) %>% nrow() #area of 1990 is missing in ipea!
+ipea %>% count(`2000`) %>% filter(n == 1) %>% nrow()
+```
+
+Now pairs of years: two AMCs would need the same area in **both** years to be confused. The best period combination that matches the 2407 counties is 1960 and 2000, these are the keys then that mandatory we have to try merging on.
+
+```{r}
+ipea %>% count(`1960`, `1970`) %>% filter(n == 1) %>% nrow()
+ipea %>% count(`1960`, `1980`) %>% filter(n == 1) %>% nrow()
+ipea %>% count(`1960`, `2000`) %>% filter(n == 1) %>% nrow()
+ipea %>% count(`1970`, `1980`) %>% filter(n == 1) %>% nrow()
+ipea %>% count(`1970`, `2000`) %>% filter(n == 1) %>% nrow()
+ipea %>% count(`1980`, `2000`) %>% filter(n == 1) %>% nrow()
+```
+
+Each county should now match exactly one AMC, but still doesn't match :'(
+
+```{r}
+match <- paper %>%
+  select(AMC60ID, area_1960, area_2000) %>%
+  inner_join(ipea %>% select(Sigla, Codigo, AMC, `1960`, `2000`),
+             by = c("area_1960" = "1960", "area_2000" = "2000"))
+nrow(match)
+n_distinct(match$AMC60ID)
+head(match)
+```
+
+
+Ok, I inspect the matches manually and I see that there're almost the same number! Yet, not the same due to decimal differences. Rounding then
+
+```{r}
+match_diff <- paper %>%
+  filter(!is.na(AMC60ID)) %>%
+  left_join(ipea %>% select(Sigla, Codigo, AMC, `1960`, `2000`),
+             by = c("area_1960" = "1960")) %>%
+  mutate(diff_2000 = area_2000 - `2000`)
+match_diff
+```
+
+Try rounding and works, though I'm losing 1 county!
+
+```{r}
+match <- paper %>%
+  mutate(area_2000 = round(area_2000, 1)) %>%
+  select(AMC60ID, area_1960, area_2000) %>%
+  inner_join(ipea %>% select(Sigla, Codigo, AMC, `1960`, `2000`)%>%
+               mutate(`2000` = round(`2000`, 1)),
+             by = c("area_1960" = "1960", "area_2000" = "2000"))
+nrow(match)
+n_distinct(match$AMC60ID)
+head(match)
+```
+Seems there's an NA row...
+
+```{r}
+paper %>%
+  anti_join(match, by = "AMC60ID")
+```
+
+Looks like there's an NA column on the original data
+
+```{r}
+paper %>% filter(is.na(AMC60ID))
+panel %>% filter(is.na(AMC60ID)) %>%
+  select(AMC60ID, decade, areakm2_, HDI)
+```
+
+
+## 4. Municipalities in each AMC
+
+IPEA's crosswalk (from the Ankel-Peters et al. replication package) gives the AMC of every municipality in 2000. 
+
+```{r}
+crosswalk <- read_excel("ankel_peters/02_input/IPEA/IPEADATA_Municipios_X_AMCs.XLS",
+                        sheet = "Municipios_X_AMCs")
+amc_munis <- match %>%
+  select(AMC60ID, Codigo) %>%
+  left_join(crosswalk %>% select(UFMUNDV, NOMEMUN, NEW_CODE_1960_1997),
+            by = c("Codigo" = "NEW_CODE_1960_1997"))
+head(amc_munis)
+```
+
+
+```{r}
+write.csv(amc_munis, "data/amc60id_municipios.csv", row.names = FALSE)
+```
+
+
+
+```{r}
+pop1970 <- read_population(year = 1970)
+pop1970
+```
+```
+
