@@ -1,0 +1,77 @@
+---
+title: "Brazil Electricity Replication in R"
+author: "Translated from Brazil_Electricity_Regressions_do_file.do"
+output: html_document
+---
+
+This file replicates Table 2 (summary statistics) of the Stata do-file
+`Brazil_Electricity_Regressions_do_file.do`:
+
+`sum electricity_infrastructure f.pct_elect matlab_instrument f.totalrescap_house ... landslope if sample==1`
+
+```{r setup}
+library(haven)
+library(dplyr)
+```
+
+# Load the panel and create next-decade values
+
+The data is a panel of counties (`AMC60ID`) by `decade`. Most variables in Table 2 use Stata's `f.` operator, the value in the **next decade** for the same county. Here, `lead()` does the same after sorting by county and decade. It works because every county has all 5 decades, with no gaps.
+
+The do-file uses names like `HDI_popave` that don't exist in the .dta. They're the same variables as `HDI` etc., so the original names are used here.
+
+```{r load-data}
+df <- read_dta("data/Brazil_Electricity_data.dta") %>%
+  arrange(AMC60ID, decade) %>%
+  group_by(AMC60ID) %>%
+  mutate(across(c(pct_elect, totalrescap_house, HDI, HDIlongevity, HDIincome,
+                  HDIeducation, econ_active_pct, employed_pct, urbanemployed_pct,
+                  ruralemployed_pct, yearsschool, illiteracy, grossincome_pc, hc_pc,
+                  migration, live_expect, popdens, urbanpctpop, poverty, Theil,
+                  infant_mort, l4edu, runningwater_pcthouses, san_pcthouses,
+                  carspcthouses),
+                lead, .names = "F_{.col}")) %>%
+  ungroup()
+dim(df)
+```
+
+# Table 2: summary statistics
+
+Same variables and order as the do-file, for `sample == 1`. In parentheses: the name used in the do-file.
+
+```{r table-2}
+summary_vars <- c(
+  "electricity_infrastructure", "F_pct_elect", "matlab_instrument",
+  "F_totalrescap_house",
+  "F_HDI",                  # f.HDI_popave
+  "F_HDIlongevity",         # f.HDIlongevity_popave
+  "F_HDIincome",            # f.HDIrenda_popav
+  "F_HDIeducation",         # f.HDIeducation_popave
+  "F_econ_active_pct", "F_employed_pct", "F_urbanemployed_pct", "F_ruralemployed_pct",
+  "F_yearsschool",          # f.yearsschool_popave
+  "F_illiteracy",
+  "F_grossincome_pc",       # f.renda_pc
+  "F_hc_pc", "F_migration",
+  "F_live_expect",          # f.life_expect_popave
+  "F_popdens", "F_urbanpctpop",
+  "F_poverty",              # f.poverty_popave
+  "F_Theil",                # f.Theil_popave
+  "F_infant_mort",          # f.infant_mort_popave
+  "F_l4edu",                # f.l4edu_popave
+  "F_runningwater_pcthouses", "F_san_pcthouses", "F_carspcthouses",
+  "landslope"
+)
+d2 <- df %>% filter(sample == 1) %>% select(all_of(summary_vars))
+
+table2 <- data.frame(
+  variable = names(d2),
+  count = sapply(d2, function(x) sum(!is.na(x))),
+  mean = sapply(d2, function(x) mean(x, na.rm = TRUE)),
+  sd = sapply(d2, function(x) sd(x, na.rm = TRUE)),
+  min = sapply(d2, function(x) min(x, na.rm = TRUE)),
+  max = sapply(d2, function(x) max(x, na.rm = TRUE)),
+  row.names = NULL
+)
+write.csv(table2, "output/table2_summary_statistics.csv", row.names = FALSE)
+table2 %>% mutate(across(where(is.numeric), ~ round(.x, 2)))
+```
