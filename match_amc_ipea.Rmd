@@ -144,7 +144,7 @@ panel %>% filter(is.na(AMC60ID)) %>%
 IPEA's crosswalk (from the Ankel-Peters et al. replication package) gives the AMC of every municipality in 2000. 
 
 ```{r}
-crosswalk <- read_excel("ankel_peters/02_input/IPEA/IPEADATA_Municipios_X_AMCs.XLS",
+crosswalk <- read_excel("data/ipea_data/IPEADATA_Municipios_X_AMCs.XLS",
                         sheet = "Municipios_X_AMCs")
 amc_munis <- match %>%
   select(AMC60ID, Codigo) %>%
