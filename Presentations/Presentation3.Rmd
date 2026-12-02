@@ -20,19 +20,46 @@ library(ggplot2)
 ```
 
 
-## Motivation and intro
+## Introduction
+\small
+**Quick refresher** 
 
-Mention the Ankle Peters?
+- Lipscomb et al (2013) analyse the effects of electrification on development using municipal-level panel data from Brazil (1960-2000). Using a two-way fixed effects IV specification, they find strong effects of electrification on *HDI* and *housing values*.
 
-## Specification analysis
+**Motivation**
 
-## Changing the outcome
+- Ankel-Peters, Bensch & Vance (2026) find that the results do not hold to repeated runs of the model utilised to construct the IV, putting the robustness of the results to question.
 
+- Without acccess to the data used to construct the IV, we instead focus on carrying out two additional robustness tests not present in Lipscomb et al (2013) nor Ankel-Peters et al (2026).
 
-## Extension: building a migration variable for 1970-2000
+## Extension part A: specification curve analysis
+\small
+Researcher degrees of freedom when specifying a preferred model can introduce variability beyond what a standard error can capture. *Specification curve analysis* (Simonsohn, Simmons & Nelson, 2020) is an attempt to make these decisions, and their effects, more transparent.
+
+**Our goal**: Identify potentially consequential decisions behind the results of Lipscomb et al, 2013. Concretely, we introduce two variations to the six models specified in the paper:
 
 \small
-*Our hypothesis*: the effect on migration might have been stronger in the 1970s and 1980s, when the biggest dams were built.
+\begin{block}{1. Measurement of independent variable}
+\footnotesize
+We utilise a measure of percentage of electrified households per municipality, as well as Lipscomb et al's preferred measurement of geographical distance to a power station.
+\end{block}
+
+\small
+\begin{block}{2. Additional outcome variables}
+\footnotesize
+Beyond HDI and value of housing, we also regress for poverty and employment rates.
+\end{block}
+
+## Extension part A: results
+
+```{r specification-curve-image, out.width="100%", fig.align="center"}
+knitr::include_graphics("../output/specification-curve.png")
+```
+
+## Extension part B: building a migration variable for 1970-2000
+
+\small
+**Our hypothesis**: the effect on migration might have been stronger in the 1970s and 1980s, when the biggest dams were built.
 
 - The paper only has migration for 1991 and 2000, so we rebuilt it from census microdata. That meant first linking the paper's county IDs to official AMC codes.
 
@@ -56,7 +83,7 @@ ggplot(steps, aes(x, 0)) +
 ```
 
 
-## Extension: old and new results (Table 14)
+## Extension part B: old and new results (Table 14)
 
 \small
 **Our variable differs:** they likely use *municipality of residence 5 years ago* (asked only in 1991 and 2000, ages 5+). We use *years living in the municipality* (asked in every census since 1970) $\rightarrow$ about 25% higher, but highly correlated.
@@ -87,4 +114,12 @@ Observations & 4,366 & 4,366 & 8,709 & 8,709 \\
 
 With a stronger F statistic, the IV turns negative but still insignificant.
 
+## Bibliography
+\small
+Ankel-Peters, Jörg; Bensch, Gunther; Vance, Colin (2026) : Comment on "Development Effects of Electrification: Evidence from the Topographic Placement of Hydropower Plants in Brazil", I4R Discussion Paper Series, No. 294, Institute for Replication (I4R), s.l.
 
+Lipscomb, M., Mobarak, A. M., & Barham, T. (2013). Development effects of electrification: Evidence from the topographic placement of hydropower plants in Brazil. *American Economic Journal: Applied Economics, 5*(2), 200-231.
+
+Masur, P. K., & Scharkow, M. (2026). *specr: Conducting and Visualizing Specification Curve Analyses (Version 1.1.0)*. https://CRAN.R-project.org/package=specr
+
+Simonsohn, U., Simmons, J. P., & Nelson, L. D. (2020). Specification curve analysis. *Nature human behaviour, 4*(11), 1208-1214.

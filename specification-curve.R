@@ -141,9 +141,14 @@ tidy_fixest <- function(x) {
   out
 }
 
+# Change var names for cleaner output
+df_brazil <- df_brazil |>
+  rename("pct_electrified" = "pct_elect",
+         "F_housing_value" = "F_totalrescap_house")
+
 specs <- setup(data = df_brazil,
-               x = c("electricity_infrastructure", "pct_elect"),
-               y =c("F_totalrescap_house", "F_hdi", "F_employed_pct", "F_poverty"),
+               x = c("electricity_infrastructure", "pct_electrified"),
+               y =c("F_housing_value", "F_hdi", "F_employed_pct", "F_poverty"),
                model = list(ols_fe_decade = feols_fe_ols1,
                             ols_fe_decade_county = feols_fe_ols2,
                             ols_fe_decade_county_amazon = feols_fe_ols3,
@@ -161,3 +166,8 @@ png("output/specification-curve.png", width = 2080, height = 1440, units = "px",
 plot(results, choices = c("x", "y", "model"))
 
 dev.off()
+
+## specr citation:
+# Masur, P. K., & Scharkow, M. (2026). specr: Conducting and 
+# Visualizing Specification Curve Analyses (Version 1.1.0).
+# https://CRAN.R-project.org/package=specr
