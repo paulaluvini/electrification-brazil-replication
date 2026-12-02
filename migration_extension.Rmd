@@ -1,0 +1,208 @@
+---
+title: "Extending Table 14 (in-migration) to 1970–2000"
+output: html_document
+---
+
+```{r setup}
+library(haven)
+library(dplyr)
+library(censobr)
+library(fixest)
+```
+
+# 1. Data
+
+```{r}
+
+paper <- read_dta("data/Brazil_Electricity_data.dta")
+
+crosswalk <- read.csv("data/amc60id_municipios.csv")
+
+```
+
+# 2. Migrants and population by municipality (censobr)
+
+https://ipea.github.io/censobr/ 
+First, read the documentation of each census wave and find which variable is the one that provides the residence in the current municipality.
+
+```{r}
+censobr::data_dictionary(year = 1970, dataset = "microdata")
+censobr::data_dictionary(year = 1980, dataset = "microdata")
+censobr::data_dictionary(year = 1991, dataset = "microdata")
+censobr::data_dictionary(year = 2000, dataset = "microdata")
+```
+
+1970:
+V054	PESO DA PESSOA					
+V032	"TEMPO DE RESIDENCIA NESTE MUNICIPIO:
+1- MENOS DE 1 ANO
+2- 1 ANO
+3- 2 ANOS
+4- 3 ANOS
+5- 4 ANOS
+6- 5 ANOS
+7- DE 6 A 10 ANOS
+8- DE 11 ANOS E MAIS
+0- NÃO APLICÁVEL"				
+
+
+```{r}
+migrants_1970 <- read_population(year = 1970, columns = c("code_muni", "V032", "V054")) %>%
+    group_by(code_muni) %>%
+    summarise(migrantes = sum(if_else(V032 %in% 1:5, V054, 0)), poblacion = sum(V054)) %>%
+    collect() %>% mutate(decade = 7) #change so it's the same as our paper
+head(migrants_1970)
+```
+
+V517	Tempo residência Município atual	"0- menos de 1 ano
+1- 1 ano
+2- 2 anos
+3- 3 anos
+4- 4 anos
+5- 5 anos
+6- 6 a 9 anos
+7- 10 anos e mais
+8- nasceu
+9- sem declaração
+- não aplicável"
+
+```{r}
+migrants_1980 <- read_population(year = 1980, columns = c("code_muni", "V517", "V604")) %>%
+    group_by(code_muni) %>%
+    summarise(migrantes = sum(if_else(V517 %in% 0:4, V604, 0)), poblacion = sum(V604)) %>%
+    collect() %>% mutate(decade = 8)
+
+head(migrants_1980)
+```
+
+1990:
+V0318	Anos em que mora no Município	Campo numérico, sem categorias 
+Now the variable changed and are not categories but the years in numbers that they lived in the municipality. Hence, I'm only filtering those less than 5.
+
+```{r}
+migrants_1991 <- read_population(year = 1991, columns = c("code_muni", "V0318", "V7301")) %>%
+    group_by(code_muni) %>%
+    summarise(migrantes = sum(if_else(!is.na(V0318) & V0318 < 5, V7301, 0)), poblacion = sum(V7301)) %>%
+    collect() %>% mutate(decade = 9)
+
+head(migrants_1991)
+```
+
+
+2000:
+P001	Peso
+V0416	Tempo de moradia neste Município. 
+
+```{r}
+migrants_2000 <-read_population(year = 2000, columns = c("code_muni", "V0416", "P001")) %>%
+    group_by(code_muni) %>%
+    summarise(migrantes = sum(if_else(!is.na(V0416) & V0416 < 5, P001, 0)), poblacion = sum(P001)) %>%
+    collect() %>% mutate(decade = 10)
+head(migrants_2000)
+```
+
+
+```{r}
+migrants_df <- bind_rows(migrants_1970, migrants_1980, migrants_1991, migrants_2000)
+head(migrants_df)
+
+```
+
+
+
+# 3. Add to counties
+
+
+```{r}
+
+amc <- migrants_df %>%
+  inner_join(crosswalk %>% select(UFMUNDV, AMC60ID), by = c("code_muni" = "UFMUNDV")) %>%
+  group_by(AMC60ID, decade) %>%
+  summarise(migrantes = sum(migrantes), poblacion = sum(poblacion), .groups = "drop") %>%
+  mutate(new_migrants_5y = migrantes / poblacion)
+
+```
+
+```{r}
+amc
+```
+
+
+
+# 3. Create the new panel
+
+```{r}
+
+df <- paper %>%
+  arrange(AMC60ID, decade) %>%
+  group_by(AMC60ID) %>%
+  mutate(F_migration = lead(migration)) %>%
+  ungroup() %>%
+  mutate(jungle_yr = decade * jungle)
+
+
+df <- df %>%
+  left_join(amc %>% select(AMC60ID, decade, new_migrants_5y), by = c("AMC60ID", "decade")) %>%
+  group_by(AMC60ID) %>%
+  mutate(F_new_migrants_5y = lead(new_migrants_5y)) %>%
+  ungroup()
+
+```
+
+Check if I'm losing municipalities. Looks overall pretty good.
+
+```{r}
+
+df %>%
+  filter(decade %in% 7:10, !is.na(AMC60ID)) %>%
+  group_by(decade) %>%
+  summarise(counties = n(), no_new_data = sum(is.na(new_migrants_5y)))
+
+```
+
+As a robustness check, my migrations data should be really similar to the paper's one.
+
+```{r}
+
+comparacion <- df %>%
+  filter(decade %in% c(9)) %>%
+  select(AMC60ID, decade, migration, new_migrants_5y) %>%
+  mutate(diferencia = new_migrants_5y - migration) %>%
+  arrange(desc(abs(diferencia)))
+
+comparacion
+plot(comparacion$migration, comparacion$new_migrants_5y); abline(0, 1)
+
+```
+
+
+# 4. Regressions
+
+
+```{r}
+
+tbl14_ols <- feols(F_migration ~ electricity_infrastructure | decade + AMC60ID + jungle_yr,
+                   data = df, weights = ~areakm2_,
+                   cluster = ~AMC60ID, ssc = ssc(fixef.K = "full"))
+
+tbl14_iv <- feols(F_migration ~ 1 | decade + AMC60ID + jungle_yr |
+                    electricity_infrastructure ~ matlab_instrument,
+                  data = df, weights = ~areakm2_, cluster = ~AMC60ID)
+
+ext_ols <- feols(F_new_migrants_5y ~ electricity_infrastructure | decade + AMC60ID + jungle_yr,
+                 data = df, weights = ~areakm2_,
+                 cluster = ~AMC60ID, ssc = ssc(fixef.K = "full"))
+
+ext_iv <- feols(F_new_migrants_5y ~ 1 | decade + AMC60ID + jungle_yr |
+                  electricity_infrastructure ~ matlab_instrument,
+                data = df, weights = ~areakm2_, cluster = ~AMC60ID)
+
+```
+
+
+```{r}
+
+etable(tbl14_ols, tbl14_iv, ext_ols, ext_iv, keep = "electricity", fitstat = ~ ivwald1 + my + n,
+       signif.code = c("***" = .01, "**" = .05, "*" = .1))
+
+```
