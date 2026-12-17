@@ -256,20 +256,9 @@ ext_iv_notop <- feols(F_new_migrants_5y ~ 1 | decade + AMC60ID + jungle_yr |
                         electricity_infrastructure ~ matlab_instrument,weights = ~areakm2_, 
                       data = df %>% filter(!AMC60ID %in% top20$AMC60ID), cluster = ~AMC60ID)
 
-frontier_states <- c(11, 15, 17, 50, 51, 52, 53)   # RO, PA, TO, MS, MT, GO, DF
-
-frontier_amc <- crosswalk %>%
-  filter(UFMUNDV %/% 100000 %in% frontier_states) %>%
-  distinct(AMC60ID)
-
-ext_iv_nofrontier <- feols(F_new_migrants_5y ~ 1 | decade + AMC60ID + jungle_yr |
-                             electricity_infrastructure ~ matlab_instrument,
-                           data = df %>% filter(sample == 1, !AMC60ID %in% frontier_amc$AMC60ID),
-                           weights = ~areakm2_, cluster = ~AMC60ID)
-
-etable(ext_iv_89, ext_iv_67, ext_iv_notop, ext_iv_nofrontier,
+etable(ext_iv_89, ext_iv_67, ext_iv_notop,
        keep = "electricity", fitstat = ~ ivwald1 + my + n,
-       headers = c( "Decades 8-9", "Decades 6-7", "No top 20", "No Frontier States"),
+       headers = c( "Decades 8-9", "Decades 6-7", "No top 20"),
        signif.code = c("***" = .01, "**" = .05, "*" = .1))
 ```
 
