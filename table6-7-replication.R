@@ -8,13 +8,17 @@ library(haven) # To read stata .dta file
 library(fixest)
 library(tidyverse)
 library(stringr)
+library(ivDiag) # For computing effective F-statistic
 library(tinytex) # Needed for export argument in etable to work
 library(pdftools) # Needed for export argument in etable to work
 
-# Creating dataframe # 
+# Creating dataframe 
 df_brazil <- read_dta("./data/Brazil_Electricity_data.dta") |>
   as.data.frame() |>
   rename(county_id = AMC60ID) # County code variable
+
+# Create vector to contain values of effective F statistic
+eff_F_values <- vector(mode = "double", length = 6)
 
 # Create lead variable for totalrescap_house and HDI
 df_brazil <- df_brazil |>   
@@ -63,11 +67,21 @@ tbl6_ols3 <- feols(
 #feols(y ~ exogenous_controls | fixed_effects | endogenous ~ instrument, data = ...)
 tbl6_iv1 <- feols(
   F_totalrescap_house ~ 1 | decade | electricity_infrastructure ~ matlab_instrument,
-  # the ~ 1 syntax is necessary for feols to compute; it indicates that there are no exogeneous controls
+  # the ~ 1 syntax is necessary for feols to compute; it indicates that there are no exogenous controls
   data = df_brazil,
   weights = ~areakm2_, 
   cluster = ~county_id 
 )
+
+# Save value of effective F statistic
+# Syntax: eff_F(data, outcome, treatment, instruments, FE = fixed effects, cl = cluster variable, weights = weight var)
+# We first need to obtain the data used to run the model, i.e., without NAs
+df_brazil_eff <- df_brazil |> 
+  select(F_totalrescap_house, F_hdi, electricity_infrastructure, matlab_instrument, decade, county_id, jungle_yr, areakm2_) |> 
+  drop_na()
+
+eff_F_values[1] <- eff_F(df_brazil_eff, "F_totalrescap_house", "electricity_infrastructure", "matlab_instrument", 
+                         FE = "decade", cl = "county_id", weights = "areakm2_")
 
 # IV 2
 tbl6_iv2 <- feols(
@@ -77,6 +91,9 @@ tbl6_iv2 <- feols(
   cluster = ~county_id 
 )
 
+eff_F_values[2] <- eff_F(df_brazil_eff, "F_totalrescap_house", "electricity_infrastructure", "matlab_instrument", 
+                         FE = c("decade", "county_id"), cl = "county_id", weights = "areakm2_")
+
 # IV 3
 tbl6_iv3 <- feols(
   F_totalrescap_house ~ 1 | decade + county_id + jungle_yr | electricity_infrastructure ~ matlab_instrument,
@@ -84,6 +101,9 @@ tbl6_iv3 <- feols(
   weights = ~areakm2_, 
   cluster = ~county_id 
 )
+
+eff_F_values[3] <- eff_F(df_brazil_eff, "F_totalrescap_house", "electricity_infrastructure", "matlab_instrument", 
+                         FE = c("decade", "county_id", "jungle_yr"), cl = "county_id", weights = "areakm2_")
 
 # Table 7: DV = HDI #
 # OLS 1
@@ -102,6 +122,7 @@ tbl7_ols2 <- feols(
   cluster = ~county_id 
 )
 
+
 # OLS 3
 tbl7_ols3 <- feols(
   F_hdi ~electricity_infrastructure | decade + county_id + jungle_yr,
@@ -118,13 +139,19 @@ tbl7_iv1 <- feols(
   cluster = ~county_id 
 )
 
-# IV 2
+eff_F_values[4] <- eff_F(df_brazil_eff, "F_hdi", "electricity_infrastructure", "matlab_instrument", 
+                         FE = "decade", cl = "county_id", weights = "areakm2_")
+
+# IV 2 
 tbl7_iv2 <- feols(
-  F_hdi ~ 1 | decade + county_id | electricity_infrastructure ~ matlab_instrument,
+  F_hdi ~ 1| decade + county_id | electricity_infrastructure ~ matlab_instrument,
   data = df_brazil,
   weights = ~areakm2_, 
   cluster = ~county_id 
 )
+
+eff_F_values[5] <- eff_F(df_brazil_eff, "F_hdi", "electricity_infrastructure", "matlab_instrument", 
+                         FE = c("decade", "county_id"), cl = "county_id", weights = "areakm2_")
 
 # IV 3
 tbl7_iv3 <- feols(
@@ -133,6 +160,9 @@ tbl7_iv3 <- feols(
   weights = ~areakm2_, 
   cluster = ~county_id 
 )
+
+eff_F_values[6] <- eff_F(df_brazil_eff, "F_hdi", "electricity_infrastructure", "matlab_instrument", 
+                         FE = c("decade", "county_id", "jungle_yr"), cl = "county_id", weights = "areakm2_")
 
 ## Exporting results ##
 
@@ -145,25 +175,25 @@ setFixest_dict(c(F_totalrescap_house = "Average value of housing",
                  jungle_yr = "Amazon x decade"))
 
 # Final table outputs #
-
-# On exporting etables: https://lrberge.github.io/fixest/articles/exporting_tables.html
+# NOTE: for the presentations we exported into imaages using: https://lrberge.github.io/fixest/articles/exporting_tables.html
+# For the final paper, they are simply exported into LATEX
 
 # Table 6
 etable(tbl6_ols1, tbl6_ols2, tbl6_ols3, tbl6_iv1, tbl6_iv2, tbl6_iv3,
-       fitstat = ~ r2 + n,
+       fitstat = c("r2", "n", "ivf"),
        style.tex = style.tex("aer", yesNo = "Yes", var.title = "\\midrule",
                              fixef.title = "\\midrule", stats.title = "\\midrule"),
-       tex = T,
-       export = "./output/table6-replication.png")
+       tex = T)
 
 # Table 7
 etable(tbl7_ols1, tbl7_ols2, tbl7_ols3, tbl7_iv1, tbl7_iv2, tbl7_iv3,
-       fitstat = ~ r2 + n,
+       fitstat = c("r2", "n", "ivf"),
        style.tex = style.tex("aer", yesNo = "Yes", var.title = "\\midrule",
                              fixef.title = "\\midrule", stats.title = "\\midrule"),
-       tex = T,
-       export = "./output/table7-replication.png")
+       tex = T)
 
+# values of the effective F statistic (below) were added to the output tables manually, as these are not natively supported by etable()
+eff_F_values
 
 #### AI TESTING ####
 ## NOTE: this is fully generated with Claude; it is an attempt to solve the issue of large R2
@@ -181,3 +211,5 @@ fitstat_register("wr2_stata", function(x) {
 
 etable(tbl6_iv2, tbl6_iv3, fitstat = ~ r2 + wr2_stata + n) # works with these, but
 etable(tbl6_iv1, tbl6_iv2, tbl6_iv3, fitstat = ~ r2 + wr2_stata + n) # breaks when adding other specifications that did not have this issue
+
+### THIS CODE WAS NOT USED IN THE PRODUCTION OF THE FINAL OUTPUT. Following 

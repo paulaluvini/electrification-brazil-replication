@@ -1,6 +1,6 @@
 #### SCRIPT for obtaining specification curve ####
   ## Author: Rodrigo Lugo, Paula Luvini
-  ## Date: 01.01.2026
+  ## Date: 01.12.2026
   ## Output: obtain specification curve of LMB 2013 replication
 
 # Libraries
@@ -149,12 +149,12 @@ df_brazil <- df_brazil |>
 specs <- setup(data = df_brazil,
                x = c("electricity_infrastructure", "pct_electrified"),
                y =c("F_housing_value", "F_hdi", "F_employed_pct", "F_poverty"),
-               model = list(ols_fe_decade = feols_fe_ols1,
-                            ols_fe_decade_county = feols_fe_ols2,
-                            ols_fe_decade_county_amazon = feols_fe_ols3,
-                            iv_fe_decade = feols_fe_iv1,
-                            iv_fe_decade_county = feols_fe_iv2,
-                            iv_fe_decade_county_amazon = feols_fe_iv3),
+               model = list("Model (1)" = feols_fe_ols1,
+                            "Model (2)" = feols_fe_ols2,
+                            "Model (3)" = feols_fe_ols3,
+                            "Model (4)" = feols_fe_iv1,
+                            "Model (5)" = feols_fe_iv2,
+                            "Model (6)" = feols_fe_iv3),
                fun1 = tidy_fixest,
                fun2 = NULL)
 
