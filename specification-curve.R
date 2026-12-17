@@ -160,11 +160,32 @@ specs <- setup(data = df_brazil,
 
 results <- specr(specs)
 
+# Recode labels after the estimation for cleaner output
+results$data <- results$data |>
+  mutate(x = case_when(x == "pct_electrified" ~ "Households electrified (%)*",
+                       x == "electricity_infrastructure" ~ "Electricity infrastructure",
+                       .default = x),
+         y = case_when(y == "F_poverty" ~ "Poverty*",
+                       y == "F_housing_value" ~ "Housing value",
+                       y == "F_hdi" ~ "HDI",
+                       y == "F_employed_pct" ~ "Employment (%)*",
+                       .default = y)
+  )
+
+# Change output order of the models section
+model_order <- c("Model (6)",
+                 "Model (5)",
+                 "Model (4)",
+                 "Model (3)",
+                 "Model (2)",
+                 "Model (1)")
+
+results$data <- results$data |>
+  mutate(model = factor(model, levels = model_order))
+
 # Save output
 png("output/specification-curve.png", width = 2080, height = 1440, units = "px", res = 300)
-
 plot(results, choices = c("x", "y", "model"))
-
 dev.off()
 
 ## specr citation:

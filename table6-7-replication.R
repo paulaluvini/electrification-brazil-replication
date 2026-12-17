@@ -180,14 +180,14 @@ setFixest_dict(c(F_totalrescap_house = "Average value of housing",
 
 # Table 6
 etable(tbl6_ols1, tbl6_ols2, tbl6_ols3, tbl6_iv1, tbl6_iv2, tbl6_iv3,
-       fitstat = c("r2", "n", "ivf"),
+       fitstat = c("n", "r2", "ivf"),
        style.tex = style.tex("aer", yesNo = "Yes", var.title = "\\midrule",
                              fixef.title = "\\midrule", stats.title = "\\midrule"),
        tex = T)
 
 # Table 7
 etable(tbl7_ols1, tbl7_ols2, tbl7_ols3, tbl7_iv1, tbl7_iv2, tbl7_iv3,
-       fitstat = c("r2", "n", "ivf"),
+       fitstat = c("n", "r2", "ivf"),
        style.tex = style.tex("aer", yesNo = "Yes", var.title = "\\midrule",
                              fixef.title = "\\midrule", stats.title = "\\midrule"),
        tex = T)
