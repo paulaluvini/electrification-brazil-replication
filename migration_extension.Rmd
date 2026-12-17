@@ -170,9 +170,18 @@ comparacion <- df %>%
   mutate(diferencia = new_migrants_5y - migration) %>%
   arrange(desc(abs(diferencia)))
 
-comparacion
+cor(comparacion$migration, comparacion$new_migrants_5y, use = "complete.obs")
 plot(comparacion$migration, comparacion$new_migrants_5y); abline(0, 1)
 
+
+comparacion <- df %>%
+  filter(decade %in% c(10)) %>%
+  select(AMC60ID, decade, migration, new_migrants_5y) %>%
+  mutate(diferencia = new_migrants_5y - migration) %>%
+  arrange(desc(abs(diferencia)))
+
+cor(comparacion$migration, comparacion$new_migrants_5y, use = "complete.obs")
+plot(comparacion$migration, comparacion$new_migrants_5y); abline(0, 1)
 ```
 
 
@@ -187,7 +196,8 @@ tbl14_ols <- feols(F_migration ~ electricity_infrastructure | decade + AMC60ID +
 
 tbl14_iv <- feols(F_migration ~ 1 | decade + AMC60ID + jungle_yr |
                     electricity_infrastructure ~ matlab_instrument,
-                  data = df, weights = ~areakm2_, cluster = ~AMC60ID)
+                  data = df, weights = ~areakm2_, 
+                  cluster = ~AMC60ID)
 
 ext_ols <- feols(F_new_migrants_5y ~ electricity_infrastructure | decade + AMC60ID + jungle_yr,
                  data = df, weights = ~areakm2_,
@@ -195,7 +205,8 @@ ext_ols <- feols(F_new_migrants_5y ~ electricity_infrastructure | decade + AMC60
 
 ext_iv <- feols(F_new_migrants_5y ~ 1 | decade + AMC60ID + jungle_yr |
                   electricity_infrastructure ~ matlab_instrument,
-                data = df, weights = ~areakm2_, cluster = ~AMC60ID)
+                data = df, weights = ~areakm2_, 
+                cluster = ~AMC60ID)
 
 ```
 
@@ -206,3 +217,53 @@ etable(tbl14_ols, tbl14_iv, ext_ols, ext_iv, keep = "electricity", fitstat = ~ i
        signif.code = c("***" = .01, "**" = .05, "*" = .1))
 
 ```
+
+
+# 5. Which counties explain the negative IV coefficient?
+
+The 20 counties without electricity that receive the most new migrants in the next census:
+
+```{r}
+
+county_names <- crosswalk %>%
+  group_by(AMC60ID) %>%
+  summarise(munis = paste(head(NOMEMUN, 3), collapse = ", "))
+
+top20 <- df %>%
+  filter(electricity_infrastructure == 0, !is.na(F_new_migrants_5y)) %>%
+  left_join(county_names, by = "AMC60ID") %>%
+  select(AMC60ID, munis, decade, jungle, F_new_migrants_5y) %>%
+  arrange(desc(F_new_migrants_5y)) %>%
+  distinct(AMC60ID, .keep_all = TRUE) %>%
+  head(20)
+
+top20
+```
+
+Re-run the IV on the paper's decades only (8–9), the new decades only (6–7) and without the 20 counties above.
+
+```{r}
+
+ext_iv_89 <- feols(F_new_migrants_5y ~ 1 | decade + AMC60ID + jungle_yr |
+                     electricity_infrastructure ~ matlab_instrument,weights = ~areakm2_, 
+                   data = df %>% filter(decade %in% 8:9), cluster = ~AMC60ID)
+
+ext_iv_67 <- feols(F_new_migrants_5y ~ 1 | decade + AMC60ID + jungle_yr |
+                     electricity_infrastructure ~ matlab_instrument,weights = ~areakm2_, 
+                   data = df %>% filter(decade %in% 6:7), cluster = ~AMC60ID)
+
+ext_iv_notop <- feols(F_new_migrants_5y ~ 1 | decade + AMC60ID + jungle_yr |
+                        electricity_infrastructure ~ matlab_instrument,weights = ~areakm2_, 
+                      data = df %>% filter(!AMC60ID %in% top20$AMC60ID), cluster = ~AMC60ID)
+
+etable(ext_iv_89, ext_iv_67, ext_iv_notop,
+       keep = "electricity", fitstat = ~ ivwald1 + my + n,
+       headers = c( "Decades 8-9", "Decades 6-7", "No top 20"),
+       signif.code = c("***" = .01, "**" = .05, "*" = .1))
+```
+
+
+
+
+
+
